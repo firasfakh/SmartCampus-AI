@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     auth,
     sessions,
     catalog,
+    catalog_management,
     candidates,
     conversations,
     documents,
@@ -24,6 +25,10 @@ api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentification"])
 api_router.include_router(sessions.router, prefix="/sessions", tags=["Sessions visiteurs"])
 api_router.include_router(catalog.router, prefix="/catalog", tags=["Catalogue académique"])
+# SA-20 / SA-21 : structure pédagogique, conditions d'admission et tarifs (gestion).
+api_router.include_router(
+    catalog_management.router, prefix="/catalog", tags=["Catalogue — gestion"])
+
 api_router.include_router(candidates.router, prefix="/candidates", tags=["Candidats"])
 api_router.include_router(
     conversations.router, prefix="/conversations", tags=["Conversations"]

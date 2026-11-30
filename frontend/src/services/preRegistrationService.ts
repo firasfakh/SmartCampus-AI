@@ -1,184 +1,380 @@
-import { api } from './api';
-import { PreRegistrationDossier, CandidateDocument } from '../types';
+import { api } from "./api";
+import { PreRegistrationDossier, CandidateDocument } from "../types";
 
-export const DEFAULT_DOSSIER: PreRegistrationDossier = {
-  id: 'dossier-2026-089',
-  candidateId: 'cand-yassine-1',
-  candidateName: 'Yassine Trabelsi',
-  candidateEmail: 'yassine.trabelsi@gmail.com',
-  institution: 'IIT',
-  programId: 'iit-ing-info',
-  programName: 'Cycle Ingénieur en Génie Informatique',
-  status: 'submitted',
-  submittedAt: '2026-11-08T14:30:00Z',
-  reviewedAt: '2026-11-09T09:15:00Z',
-  reviewerNotes: 'Dossier académique solide (Bac Mathématiques 15.42). QCM technique validé à 85%. Prêt pour l’entretien.',
-  personalInfoCompleted: true,
-  academicInfoCompleted: true,
-  documentsUploadedCount: 4,
-  documentsRequiredCount: 4,
+// ======================================================
+// TYPES BACKEND
+// ======================================================
+
+interface BackendDocument {
+  id: string;
+  original_filename: string;
+  mime_type?: string;
+  file_size_bytes: number;
+  uploaded_at: string;
+  status: "pending" | "accepted" | "rejected";
+  review_comment?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by_user_id?: string | null;
+}
+
+interface BackendRequirement {
+  required_document_type_id: string;
+  code: string;
+  label: string;
+  description?: string | null;
+  is_mandatory: boolean;
+  allowed_mime_types: string[];
+  max_file_size_mb: number;
+  document: BackendDocument | null;
+}
+
+interface BackendDossier {
+  id: string;
+  candidate_id: string;
+  program_id: number | string;
+  document_requirement_set_id: string;
+  status: string;
+  submitted_at?: string | null;
+  treatment_started_at?: string | null;
+  decision_at?: string | null;
+  decision_reason?: string | null;
+  candidate_name?: string;
+  candidate_email?: string;
+  institution?: string;
+  program_name?: string;
+  documents?: BackendRequirement[];
+  documents_uploaded_count?: number;
+  documents_required_count?: number;
+}
+
+interface BackendManagementResponse {
+  total: number;
+  items: BackendDossier[];
+}
+
+interface BackendReviewResponse {
+  message: string;
+  document: BackendDocument & {
+    id: string;
+  };
+  pre_registration_status: string;
+}
+
+// ======================================================
+// TYPES FRONTEND
+// ======================================================
+
+export interface ManagementDocument {
+  requiredDocumentTypeId: string;
+  code: string;
+  label: string;
+  description?: string | null;
+  isMandatory: boolean;
+  allowedMimeTypes: string[];
+  maxFileSizeMb: number;
+  document: BackendDocument | null;
+}
+
+export interface ManagementDossier extends PreRegistrationDossier {
+  institution: string;
+  documents: ManagementDocument[];
+}
+
+export type DocumentReviewStatus = "accepted" | "rejected";
+
+// ======================================================
+// MAPPING
+// ======================================================
+
+const documentTypeAliases: Record<string, CandidateDocument["documentType"]> = {
+  cin: "cin",
+  passport: "cin",
+  bac_transcript: "bac_transcript",
+  bac_diploma: "bac_diploma",
+  higher_ed_transcripts: "higher_ed_transcripts",
+  cv: "cv",
+  motivation_letter: "motivation_letter",
 };
 
-export const DEFAULT_DOCUMENTS: CandidateDocument[] = [
-  {
-    id: 'doc-cin-1',
-    candidateId: 'cand-yassine-1',
-    documentType: 'cin',
-    name: "Carte d'Identité Nationale (CIN)",
-    fileName: 'CIN_Yassine_Trabelsi.pdf',
-    fileSize: 1420000,
-    uploadedAt: '2026-11-05',
-    status: 'verified',
-  },
-  {
-    id: 'doc-bac-rel',
-    candidateId: 'cand-yassine-1',
-    documentType: 'bac_transcript',
-    name: 'Relevé de Notes du Baccalauréat',
-    fileName: 'Releve_Notes_Bac_Math.pdf',
-    fileSize: 2150000,
-    uploadedAt: '2026-11-05',
-    status: 'verified',
-  },
-  {
-    id: 'doc-bac-dip',
-    candidateId: 'cand-yassine-1',
-    documentType: 'bac_diploma',
-    name: 'Diplôme du Baccalauréat',
-    fileName: 'Diplome_Bac_2026.pdf',
-    fileSize: 3100000,
-    uploadedAt: '2026-11-06',
-    status: 'verified',
-  },
-  {
-    id: 'doc-cv',
-    candidateId: 'cand-yassine-1',
-    documentType: 'cv',
-    name: 'Curriculum Vitae (CV)',
-    fileName: 'CV_Yassine_Trabelsi_2026.pdf',
-    fileSize: 850000,
-    uploadedAt: '2026-11-07',
-    status: 'verified',
+function mapDocumentType(code: string): CandidateDocument["documentType"] {
+  return documentTypeAliases[code.toLowerCase()] ?? "cv";
+}
+
+function mapDocumentStatus(
+  status: BackendDocument["status"],
+): CandidateDocument["status"] {
+  if (status === "accepted") return "verified";
+  if (status === "rejected") return "rejected";
+  return "pending";
+}
+
+function mapDossierStatus(status: string): PreRegistrationDossier["status"] {
+  const statuses: Record<string, PreRegistrationDossier["status"]> = {
+    draft: "draft",
+    submitted: "submitted",
+    needs_info: "supplement_requested",
+    under_review: "under_review",
+    accepted: "accepted",
+    rejected: "rejected",
+  };
+
+  return statuses[status] ?? "draft";
+}
+
+function mapDossier(data: BackendDossier): PreRegistrationDossier {
+  return {
+    id: data.id,
+    candidateId: data.candidate_id,
+    candidateName: data.candidate_name ?? "",
+    candidateEmail: data.candidate_email ?? "",
+    institution: data.institution === "ISB" ? "ISB" : "IIT",
+    programId: String(data.program_id),
+    programName: data.program_name ?? "",
+    status: mapDossierStatus(data.status),
+    submittedAt: data.submitted_at ?? undefined,
+    reviewedAt: data.decision_at ?? data.treatment_started_at ?? undefined,
+    reviewerNotes: data.decision_reason ?? undefined,
+    personalInfoCompleted: false,
+    academicInfoCompleted: false,
+    documentsUploadedCount: data.documents_uploaded_count ?? 0,
+    documentsRequiredCount: data.documents_required_count ?? 0,
+  };
+}
+
+function mapCandidateDocument(
+  requirement: BackendRequirement,
+  candidateId: string,
+): CandidateDocument | null {
+  const document = requirement.document;
+
+  if (!document) return null;
+
+  return {
+    id: document.id,
+    candidateId,
+    documentType: mapDocumentType(requirement.code),
+    name: requirement.label,
+    fileName: document.original_filename,
+    fileSize: document.file_size_bytes,
+    uploadedAt: document.uploaded_at,
+    status: mapDocumentStatus(document.status),
+    rejectionReason: document.review_comment ?? undefined,
+  };
+}
+
+function mapManagementDossier(data: BackendDossier): ManagementDossier {
+  const dossier = mapDossier(data);
+
+  return {
+    ...dossier,
+    institution: data.institution ?? dossier.institution,
+    documents: (data.documents ?? []).map((requirement) => ({
+      requiredDocumentTypeId: requirement.required_document_type_id,
+      code: requirement.code,
+      label: requirement.label,
+      description: requirement.description,
+      isMandatory: requirement.is_mandatory,
+      allowedMimeTypes: requirement.allowed_mime_types,
+      maxFileSizeMb: requirement.max_file_size_mb,
+      document: requirement.document,
+    })),
+  };
+}
+
+// ======================================================
+// DOSSIER CANDIDAT
+// ======================================================
+
+async function getCurrentRawDossier(): Promise<BackendDossier> {
+  const response = await api.get<BackendDossier>("/pre-registrations/current");
+
+  if (!response?.id) {
+    throw new Error("Aucun dossier de préinscription trouvé.");
   }
-];
+
+  return response;
+}
+
+// ======================================================
+// SERVICE
+// ======================================================
 
 export const preRegistrationService = {
+  // ----------------------------------------------------
+  // Récupérer le dossier du candidat connecté
+  // ----------------------------------------------------
+
   async getDossier(): Promise<PreRegistrationDossier> {
-    try {
-      const res = await api.get<any>('/pre-registrations/current');
-      if (res && res.id) return res;
-    } catch {
-      // Backend mock placeholder
-    }
-
-    const saved = localStorage.getItem('smartcampus_dossier');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-
-    localStorage.setItem('smartcampus_dossier', JSON.stringify(DEFAULT_DOSSIER));
-    return DEFAULT_DOSSIER;
+    const data = await getCurrentRawDossier();
+    return mapDossier(data);
   },
 
-  async updateDossier(updates: Partial<PreRegistrationDossier>): Promise<PreRegistrationDossier> {
-    try {
-      await api.put(`/pre-registrations/${updates.id || DEFAULT_DOSSIER.id}`, updates);
-    } catch {
-      // Backend mock placeholder
+  // ----------------------------------------------------
+  // Modifier le dossier
+  // ----------------------------------------------------
+
+  async updateDossier(
+    updates: Partial<PreRegistrationDossier>,
+  ): Promise<PreRegistrationDossier> {
+    const current = await getCurrentRawDossier();
+
+    const payload: Record<string, unknown> = {};
+
+    if (updates.programId !== undefined) {
+      payload.program_id = Number(updates.programId);
     }
 
-    const current = await this.getDossier();
-    const updated = { ...current, ...updates };
-    localStorage.setItem('smartcampus_dossier', JSON.stringify(updated));
-    return updated;
+    await api.put(`/pre-registrations/${current.id}`, payload);
+
+    return this.getDossier();
   },
+
+  // ----------------------------------------------------
+  // Soumettre le dossier
+  // ----------------------------------------------------
 
   async submitDossier(): Promise<PreRegistrationDossier> {
-    try {
-      await api.post(`/pre-registrations/${DEFAULT_DOSSIER.id}/submit`);
-    } catch {
-      // Backend mock placeholder
-    }
+    const current = await getCurrentRawDossier();
 
-    return this.updateDossier({
-      status: 'submitted',
-      submittedAt: new Date().toISOString()
-    });
+    await api.post(`/pre-registrations/${current.id}/submit`);
+
+    return this.getDossier();
   },
+
+  // ----------------------------------------------------
+  // Liste des dossiers pour le responsable
+  // ----------------------------------------------------
 
   async listAllDossiers(): Promise<PreRegistrationDossier[]> {
-    return [
-      DEFAULT_DOSSIER,
-      {
-        id: 'dossier-2026-090',
-        candidateId: 'cand-sarra-2',
-        candidateName: 'Sarra Khemakhem',
-        candidateEmail: 'sarra.kh@yahoo.com',
-        institution: 'ISB',
-        programId: 'isb-lic-fintech',
-        programName: 'Licence en Finance & FinTech',
-        status: 'under_review',
-        submittedAt: '2026-11-09T11:20:00Z',
-        personalInfoCompleted: true,
-        academicInfoCompleted: true,
-        documentsUploadedCount: 4,
-        documentsRequiredCount: 4,
-      },
-      {
-        id: 'dossier-2026-091',
-        candidateId: 'cand-mohamed-3',
-        candidateName: 'Mohamed Bouaziz',
-        candidateEmail: 'm.bouaziz@gmail.com',
-        institution: 'IIT',
-        programId: 'iit-ing-info',
-        programName: 'Cycle Ingénieur en Génie Informatique',
-        status: 'accepted',
-        submittedAt: '2026-11-02T16:00:00Z',
-        reviewedAt: '2026-11-04T10:00:00Z',
-        reviewerNotes: 'Admission définitive accordée suite à l’avis très favorable de la commission d’entretien.',
-        personalInfoCompleted: true,
-        academicInfoCompleted: true,
-        documentsUploadedCount: 4,
-        documentsRequiredCount: 4,
-      }
-    ];
+    const response = await api.get<BackendManagementResponse>(
+      "/pre-registrations/management",
+    );
+
+    return (response.items ?? []).map(mapDossier);
   },
+
+  // ----------------------------------------------------
+  // Liste détaillée des dossiers pour le responsable
+  // ----------------------------------------------------
+
+  async listManagementDossiers(): Promise<ManagementDossier[]> {
+    const response = await api.get<BackendManagementResponse>(
+      "/pre-registrations/management",
+    );
+
+    return (response.items ?? []).map(mapManagementDossier);
+  },
+
+  // ----------------------------------------------------
+  // Récupérer les documents du candidat
+  // ----------------------------------------------------
 
   async getDocuments(): Promise<CandidateDocument[]> {
-    const saved = localStorage.getItem('smartcampus_docs');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    localStorage.setItem('smartcampus_docs', JSON.stringify(DEFAULT_DOCUMENTS));
-    return DEFAULT_DOCUMENTS;
+    const dossier = await getCurrentRawDossier();
+
+    return (dossier.documents ?? [])
+      .map((requirement) =>
+        mapCandidateDocument(requirement, dossier.candidate_id),
+      )
+      .filter((document): document is CandidateDocument => document !== null);
   },
 
-  async uploadDocument(type: CandidateDocument['documentType'], file: File): Promise<CandidateDocument> {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('document_type', type);
+  // ----------------------------------------------------
+  // Téléverser ou remplacer un document
+  // ----------------------------------------------------
 
-    try {
-      await api.post('/documents/', formData);
-    } catch {
-      // Backend mock placeholder
+  async uploadDocument(
+    type: CandidateDocument["documentType"],
+    file: File,
+  ): Promise<CandidateDocument> {
+    const dossier = await getCurrentRawDossier();
+
+    const requirement = (dossier.documents ?? []).find(
+      (item) => mapDocumentType(item.code) === type,
+    );
+
+    if (!requirement) {
+      throw new Error(
+        `Le type de document "${type}" n'est pas requis pour ce dossier.`,
+      );
     }
 
-    const newDoc: CandidateDocument = {
-      id: `doc-${Date.now()}`,
-      candidateId: 'cand-yassine-1',
-      documentType: type,
-      name: file.name,
-      fileName: file.name,
-      fileSize: file.size,
-      uploadedAt: new Date().toISOString().split('T')[0],
-      status: 'pending',
-    };
+    const formData = new FormData();
 
-    const currentDocs = await this.getDocuments();
-    const updated = [...currentDocs.filter(d => d.documentType !== type), newDoc];
-    localStorage.setItem('smartcampus_docs', JSON.stringify(updated));
-    return newDoc;
-  }
+    formData.append("pre_registration_id", dossier.id);
+
+    formData.append(
+      "required_document_type_id",
+      requirement.required_document_type_id,
+    );
+
+    formData.append("file", file);
+
+    await api.post("/documents/", formData);
+
+    const updatedDocuments = await this.getDocuments();
+
+    const uploadedDocument = updatedDocuments.find(
+      (document) => document.documentType === type,
+    );
+
+    if (!uploadedDocument) {
+      throw new Error(
+        "Le document a été envoyé, mais sa récupération a échoué.",
+      );
+    }
+
+    return uploadedDocument;
+  },
+
+  // ====================================================
+  // NOUVELLES FONCTIONNALITÉS : RESPONSABLE ACADÉMIQUE
+  // ====================================================
+
+  // ----------------------------------------------------
+  // Télécharger un document
+  // ----------------------------------------------------
+
+  async downloadDocument(documentId: string): Promise<void> {
+    const result = await api.download(`/documents/${documentId}/download`);
+
+    const objectUrl = URL.createObjectURL(result.blob);
+
+    const link = document.createElement("a");
+
+    link.href = objectUrl;
+    link.download = result.filename;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(objectUrl);
+  },
+
+  // ----------------------------------------------------
+  // Accepter ou refuser un document
+  // ----------------------------------------------------
+
+  async reviewDocument(
+    documentId: string,
+    reviewStatus: DocumentReviewStatus,
+    comment?: string,
+  ): Promise<BackendReviewResponse> {
+    if (reviewStatus === "rejected" && !comment?.trim()) {
+      throw new Error(
+        "Un commentaire est obligatoire pour refuser un document.",
+      );
+    }
+
+    const response = await api.patch<BackendReviewResponse>(
+      `/documents/${documentId}/review`,
+      {
+        status: reviewStatus,
+        comment: comment?.trim() || null,
+      },
+    );
+
+    return response;
+  },
 };
-

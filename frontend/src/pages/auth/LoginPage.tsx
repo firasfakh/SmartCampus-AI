@@ -3,6 +3,7 @@ import { GraduationCap, LogIn, Mail, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../services/api';
+import { ROLE_HOME } from '../../config/navigation';
 
 interface LoginPageProps { onNavigate: (page: string) => void; redirectTo?: string; }
 
@@ -19,15 +20,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, redirectTo }) 
     try {
       const user = await login({ email, password });
       success('Connexion réussie', `Bienvenue ${[user.firstName, user.lastName].filter(Boolean).join(' ') || user.email}.`);
-      const destinations: Record<string, string> = {
-        candidate: 'candidate-dashboard',
-        academic_iit: 'academic-iit',
-        academic_isb: 'academic-isb',
-        interview_resp: 'interviews-workspace',
-        direction: 'direction-dashboard',
-        admin: 'admin-dashboard',
-      };
-      onNavigate(redirectTo || destinations[user.role] || 'home');
+      // Retour à la page protégée demandée, sinon espace du rôle (jamais l'accueil public).
+      onNavigate(redirectTo || ROLE_HOME[user.role]);
     } catch (e) {
       error('Connexion impossible', errorMessage(e, 'Vérifiez votre adresse e-mail et votre mot de passe.'));
     } finally {

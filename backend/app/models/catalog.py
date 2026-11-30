@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -16,7 +18,9 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import Identity, PrimaryKeyConstraint
 
@@ -397,8 +401,24 @@ class ProgramFee(Base, IdentityPrimaryKeyMixin):
     fee_currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
     fee_period: Mapped[str | None] = mapped_column(String(50), nullable=True)
     fee_academic_year: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    fee_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # SA-21 : draft (brouillon) / published (officiel) / archived (retiré).
+    fee_status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        server_default=text("'draft'"),
+    )
     fee_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # SA-21 : période de validité (bornes incluses, absentes = non bornée).
+    valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # SA-21 : modalités de paiement.
+    payment_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    installments_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Échéancier : [{"label", "due_date" (AAAA-MM-JJ), "amount" | "percentage"}].
+    # none_as_null : None -> NULL SQL (et non le JSON « null »).
+    payment_schedule: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_program_fees"),
@@ -410,6 +430,22 @@ class ProgramFee(Base, IdentityPrimaryKeyMixin):
             "fee_amount IS NULL OR "
             "(fee_currency IS NOT NULL AND fee_currency ~ '^[A-Z]{3}$')",
             name="ck_program_fees_currency_required_for_amount",
+        ),
+        CheckConstraint(
+            "fee_status IN ('draft', 'published', 'archived')",
+            name="ck_program_fees_status_allowed",
+        ),
+        CheckConstraint(
+            "valid_from IS NULL OR valid_until IS NULL OR valid_until >= valid_from",
+            name="ck_program_fees_validity_period",
+        ),
+        CheckConstraint(
+            "installments_count IS NULL OR installments_count >= 1",
+            name="ck_program_fees_installments_positive",
+        ),
+        CheckConstraint(
+            "payment_schedule IS NULL OR jsonb_typeof(payment_schedule) = 'array'",
+            name="ck_program_fees_schedule_is_array",
         ),
         Index("ix_program_fees_program_id", "program_id"),
     )

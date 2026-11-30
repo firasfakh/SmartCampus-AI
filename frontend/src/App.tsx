@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { ClaimHistoryModal } from './components/common/ClaimHistoryModal';
-import { UserRole } from './types';
+import { Button, LoadingState } from './components/ui';
+import { ROLE_HOME, resolveAccess } from './config/navigation';
 
 // Pages
 import { HomePage } from './pages/public/HomePage';
@@ -19,54 +21,67 @@ import { QCMPage } from './pages/candidate/QCMPage';
 import { AppointmentsPage } from './pages/candidate/AppointmentsPage';
 import { InterviewPrepPage } from './pages/candidate/InterviewPrepPage';
 import { AcademicWorkspacePage } from './pages/academic/AcademicWorkspacePage';
+import { CatalogManagementPage } from './pages/catalog/CatalogManagementPage';
 import { InterviewWorkspacePage } from './pages/interview/InterviewWorkspacePage';
 import { DirectionDashboard } from './pages/direction/DirectionDashboard';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 
-// Contrôle d'accès côté interface (le backend reste la vraie barrière de sécurité).
-const PAGE_ROLES: Record<string, UserRole[]> = {
-  'candidate-dashboard': ['candidate'],
-  profile: ['candidate'],
-  recommendations: ['candidate'],
-  'pre-registration': ['candidate'],
-  qcm: ['candidate'],
-  appointments: ['candidate'],
-  'interview-prep': ['candidate'],
-  'academic-iit': ['academic_iit', 'admin'],
-  'academic-isb': ['academic_isb', 'admin'],
-  'interviews-workspace': ['interview_resp', 'admin'],
-  'direction-dashboard': ['direction', 'admin'],
-  'admin-dashboard': ['admin'],
-};
+/** La page courante est reflétée dans l'URL (#/programs) : retour arrière et rafraîchissement fonctionnent. */
+function pageFromHash(): string {
+  const page = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  return page || 'home';
+}
 
 const AppContent: React.FC = () => {
-  const { role, isAuthenticated, isLoading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<string>('home');
+  const { role, isAuthenticated, isLoading, logout } = useAuth();
+  const [currentPage, setCurrentPage] = useState<string>(pageFromHash);
 
-  // La vérification se fait au rendu (et non au clic) : juste après une connexion,
-  // l'état d'authentification n'est pas encore à jour dans la fonction appelante.
-  const handleNavigate = (page: string) => {
+  const handleNavigate = useCallback((page: string) => {
     setCurrentPage(page);
+    if (pageFromHash() !== page) window.history.pushState(null, '', `#/${page}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setCurrentPage(pageFromHash());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // La décision d'accès se fait au rendu (et non au clic) : juste après une connexion,
+  // l'état d'authentification n'est pas encore à jour dans la fonction appelante.
+  const access = isLoading ? null : resolveAccess(currentPage, role, isAuthenticated);
+
+  // Redirections : utilisateur connecté sur une page publique (accueil, connexion…)
+  // -> espace de son rôle ; page inconnue -> page d'accueil adaptée.
+  // (mise à jour d'état pendant le rendu : React relance immédiatement le rendu avec la bonne page).
+  if (access?.kind === 'redirect' && access.page !== currentPage) setCurrentPage(access.page);
+  // Sans dépendances : une redirection décidée pendant le rendu ne change pas forcément
+  // la valeur précédente de currentPage, l'URL doit pourtant être corrigée.
+  useEffect(() => {
+    if (pageFromHash() !== currentPage) window.history.replaceState(null, '', `#/${currentPage}`);
+  });
+
+  const handleLogout = async () => {
+    await logout();
+    handleNavigate('home');
   };
 
-  const protectedPage = !!PAGE_ROLES[currentPage];
-  const allowed = !protectedPage || (isAuthenticated && PAGE_ROLES[currentPage].includes(role));
-
   const renderCurrentPage = () => {
-    if (protectedPage && isLoading) return null;
+    if (!access || access.kind === 'redirect') return <LoadingState className="py-24" />;
     // Page protégée sans connexion : formulaire de connexion, puis retour à la page demandée.
-    if (protectedPage && !isAuthenticated) return <LoginPage onNavigate={handleNavigate} redirectTo={currentPage} />;
-    if (!allowed) {
+    if (access.kind === 'login') return <LoginPage onNavigate={handleNavigate} redirectTo={currentPage} />;
+    if (access.kind === 'forbidden') {
       return (
-        <div className="max-w-md mx-auto my-20 p-6 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
+        <div className="mx-auto my-20 max-w-md space-y-3 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
           <h2 className="text-lg font-bold text-navy-900">Accès refusé</h2>
           <p className="text-sm text-slate-600">Cet espace n'est pas accessible avec votre rôle.</p>
-          <button onClick={() => handleNavigate('home')} className="px-4 py-2 rounded-lg bg-navy-900 text-white text-xs font-bold">
-            Retour à l'accueil
-          </button>
+          <Button onClick={() => handleNavigate(ROLE_HOME[role])}>Retour à mon espace</Button>
         </div>
       );
     }
@@ -77,8 +92,8 @@ const AppContent: React.FC = () => {
         return <ProgramsPage onNavigate={handleNavigate} />;
       case 'chat':
         return <ChatAssistantPage onNavigate={handleNavigate} />;
-      
-      // Candidate routes
+
+      // Espace candidat
       case 'candidate-dashboard':
         return <CandidateDashboard onNavigate={handleNavigate} />;
       case 'profile':
@@ -93,25 +108,27 @@ const AppContent: React.FC = () => {
         return <AppointmentsPage onNavigate={handleNavigate} />;
       case 'interview-prep':
         return <InterviewPrepPage onNavigate={handleNavigate} />;
-      
-      // Administrative workspaces (SA-3 / SA-5)
+
+      // Espaces internes (SA-3 / SA-5)
       case 'academic-iit':
         return <AcademicWorkspacePage onNavigate={handleNavigate} targetInstitution="IIT" />;
       case 'academic-isb':
         return <AcademicWorkspacePage onNavigate={handleNavigate} targetInstitution="ISB" />;
+      case 'catalog-management':
+        return <CatalogManagementPage />;
       case 'interviews-workspace':
         return <InterviewWorkspacePage onNavigate={handleNavigate} />;
       case 'direction-dashboard':
         return <DirectionDashboard onNavigate={handleNavigate} />;
       case 'admin-dashboard':
         return <AdminDashboard onNavigate={handleNavigate} />;
-      
-      // Auth routes
+
+      // Authentification
       case 'login':
         return <LoginPage onNavigate={handleNavigate} />;
       case 'register':
         return <RegisterPage onNavigate={handleNavigate} />;
-      
+
       default:
         return <HomePage onNavigate={handleNavigate} />;
     }
@@ -120,10 +137,17 @@ const AppContent: React.FC = () => {
   const isChatPage = currentPage === 'chat';
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      <Navbar currentPage={currentPage} onNavigate={handleNavigate} />
-      
-      <main className="flex-1">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-800">
+      <button
+        type="button"
+        onClick={() => document.getElementById('main')?.focus()}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+      >
+        Aller au contenu
+      </button>
+      <Navbar currentPage={currentPage} onNavigate={handleNavigate} onLogout={handleLogout} />
+
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
         {renderCurrentPage()}
       </main>
 
