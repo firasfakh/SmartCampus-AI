@@ -1,3 +1,4 @@
+
 """SQLAlchemy models for the SA-12 academic catalog."""
 
 from __future__ import annotations
@@ -118,6 +119,11 @@ class AcademicProgram(Base, IdentityPrimaryKeyMixin):
         UniqueConstraint(
             "program_code",
             name="uq_academic_programs_program_code",
+        ),
+        UniqueConstraint(
+            "id",
+            "institution_id",
+            name="uq_academic_programs_id_institution_id",
         ),
         CheckConstraint(
             "total_credits >= 0",
@@ -418,7 +424,10 @@ class ProgramFee(Base, IdentityPrimaryKeyMixin):
     installments_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Échéancier : [{"label", "due_date" (AAAA-MM-JJ), "amount" | "percentage"}].
     # none_as_null : None -> NULL SQL (et non le JSON « null »).
-    payment_schedule: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    payment_schedule: Mapped[list | None] = mapped_column(
+        JSONB(none_as_null=True),
+        nullable=True,
+    )
 
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_program_fees"),

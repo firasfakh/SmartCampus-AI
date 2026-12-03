@@ -23,7 +23,6 @@ export interface User {
   firstName: string;
   lastName: string;
   role: UserRole;
-  /** Rôle tel que renvoyé par l'API. */
   backendRole?: string;
   institution?: Institution;
   avatarUrl?: string;
@@ -52,15 +51,8 @@ export interface Program {
   prerequisites: string[];
   careerOpportunities: string[];
   curriculumHighlights: string[];
-
-  /**
-   * Frais de scolarité annuels officiels.
-   * null : aucun tarif officiel disponible.
-   */
   tuitionPerYearTND: number | null;
   tuitionCurrency?: string;
-
-  /** Identifiant numérique côté API. */
   apiId?: number;
   featured?: boolean;
 }
@@ -108,7 +100,6 @@ export interface CandidateProfile {
   email: string;
   phone: string;
   governorate?: string;
-
   currentLevel: string;
 
   bacSection?:
@@ -122,17 +113,13 @@ export interface CandidateProfile {
 
   bacYear?: number;
   bacAverage?: number;
-
   higherEducationLevel?: string;
   higherEducationInstitution?: string;
-
   interests: string[];
   preferredSubjects: string[];
   careerGoals: string;
-
   targetInstitution?: Institution;
   targetProgramId?: string;
-
   completenessPercentage: number;
 }
 
@@ -172,22 +159,12 @@ export type CandidateDocumentStatus =
 export interface CandidateDocument {
   id: string;
   candidateId: string;
-
   documentType: CandidateDocumentType;
-
   name: string;
   fileName: string;
   fileSize: number;
   uploadedAt: string;
-
-  /**
-   * Correspondance frontend/backend :
-   * pending  -> pending
-   * accepted -> verified
-   * rejected -> rejected
-   */
   status: CandidateDocumentStatus;
-
   rejectionReason?: string;
 }
 
@@ -206,23 +183,17 @@ export type PreRegistrationStatus =
 export interface PreRegistrationDossier {
   id: string;
   candidateId: string;
-
   candidateName: string;
   candidateEmail: string;
-
   institution: Institution;
   programId: string;
   programName: string;
-
   status: PreRegistrationStatus;
-
   submittedAt?: string;
   reviewedAt?: string;
   reviewerNotes?: string;
-
   personalInfoCompleted: boolean;
   academicInfoCompleted: boolean;
-
   documentsUploadedCount: number;
   documentsRequiredCount: number;
 }
@@ -291,15 +262,12 @@ export interface InterviewRecord {
   scheduledTime: string;
   interviewerName: string;
   status: "scheduled" | "completed" | "in_evaluation";
-
   qcmScore?: number;
   qcmStrengths?: string[];
   conversationSummary?: string;
-
   motivationScore?: number;
   academicPotentialScore?: number;
   communicationScore?: number;
-
   observations?: string;
 
   decision:
@@ -322,13 +290,10 @@ export interface DirectionMetrics {
   totalPreRegistrations: number;
   totalInterviewsCompleted: number;
   finalAdmissionsCount: number;
-
   iitCandidatesCount: number;
   isbCandidatesCount: number;
-
   iitPreRegistrationsCount: number;
   isbPreRegistrationsCount: number;
-
   conversionRate: number;
 
   topPrograms: {
@@ -345,4 +310,46 @@ export interface DirectionMetrics {
 
   ragUsageCount: number;
   averageResponseTimeSeconds: number;
+}
+
+// ============================================================
+// DOCUMENTS OFFICIELS — SA-42
+// ============================================================
+
+export type OfficialDocumentCategory =
+  | "programs"
+  | "admission_conditions"
+  | "faq"
+  | "procedures"
+  | "brochures"
+  | "institutional";
+
+export type OfficialDocumentStatus = "draft" | "published" | "archived";
+
+export interface OfficialDocumentVersion {
+  id: string;
+  document_id: string;
+  version_number: number;
+  original_filename: string;
+  mime_type: string;
+  file_size_bytes: number;
+  checksum_sha256: string | null;
+  uploaded_by_user_id: string;
+  uploaded_at: string;
+}
+
+export interface OfficialDocument {
+  id: string;
+  title: string;
+  description: string | null;
+  category: OfficialDocumentCategory;
+  status: OfficialDocumentStatus;
+  institution_id: number;
+  program_id: number | null;
+  created_by_user_id: string;
+  updated_by_user_id: string | null;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  versions: OfficialDocumentVersion[];
 }
