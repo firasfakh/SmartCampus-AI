@@ -75,7 +75,10 @@ export interface ManagementDocument {
   document: BackendDocument | null;
 }
 
-export interface ManagementDossier extends PreRegistrationDossier {
+export interface ManagementDossier extends Omit<
+  PreRegistrationDossier,
+  "institution"
+> {
   institution: string;
   documents: ManagementDocument[];
 }
