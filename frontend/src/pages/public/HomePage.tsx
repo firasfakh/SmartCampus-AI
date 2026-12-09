@@ -17,7 +17,7 @@ import {
   Award, 
   Building
 } from 'lucide-react';
-import { OFFICIAL_PROGRAMS } from '../../data/officialPrograms';
+import { formatTuition, useCatalogPrograms } from '../../services/catalogService';
 
 interface HomePageProps {
   onNavigate: (page: string) => void;
@@ -25,7 +25,9 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { isAuthenticated } = useAuth();
-  const featuredPrograms = OFFICIAL_PROGRAMS.filter(p => p.featured).slice(0, 4);
+  // Tarifs officiels (publiés et valides) depuis l'API ; jamais de montant codé en dur (SA-21).
+  const { programs } = useCatalogPrograms();
+  const featuredPrograms = programs.filter(p => p.featured).slice(0, 4);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -268,7 +270,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-slate-400 block">Frais annuels</span>
-                  <span className="text-xs font-bold text-navy-900">{program.tuitionPerYearTND} TND</span>
+                  <span className="text-xs font-bold text-navy-900">{formatTuition(program, '')}</span>
                 </div>
                 <button
                   onClick={() => onNavigate('programs')}

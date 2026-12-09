@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { directionService } from '../../services/directionService';
 import { DirectionMetrics } from '../../types';
 import { useToast } from '../../context/ToastContext';
@@ -22,6 +23,7 @@ interface DirectionDashboardProps {
 
 export const DirectionDashboard: React.FC<DirectionDashboardProps> = ({ onNavigate }) => {
   const { success } = useToast();
+  const { role } = useAuth();
   const [metrics, setMetrics] = useState<DirectionMetrics | null>(null);
 
   useEffect(() => {
@@ -243,12 +245,14 @@ export const DirectionDashboard: React.FC<DirectionDashboardProps> = ({ onNaviga
               Temps de réponse moyen : <strong>1.2 seconde</strong> &bull; Taux de satisfaction candidats : <strong>96.4%</strong>
             </p>
           </div>
+          {role === 'admin' && (
           <button
             onClick={() => onNavigate('admin-dashboard')}
             className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-600 text-white font-bold text-xs transition shrink-0"
           >
             Consulter les logs système
           </button>
+          )}
         </div>
 
       </div>

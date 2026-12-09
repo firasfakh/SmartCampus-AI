@@ -1,172 +1,145 @@
-import { api } from './api';
-import { CandidateProfile, OrientationRecommendation } from '../types';
-import { OFFICIAL_PROGRAMS } from '../data/officialPrograms';
+import { api } from "./api";
+import { authService } from "./authService";
+import { CandidateProfile, OrientationRecommendation } from "../types";
 
-export const DEFAULT_CANDIDATE_PROFILE: CandidateProfile = {
-  id: 'cand-yassine-1',
-  userId: 'usr-candidate-1',
-  firstName: 'Yassine',
-  lastName: 'Trabelsi',
-  email: 'yassine.trabelsi@gmail.com',
-  phone: '+216 22 123 456',
-  governorate: 'Sfax',
-  currentLevel: 'Baccalauréat',
-  bacSection: 'Mathématiques',
-  bacYear: 2026,
-  bacAverage: 15.42,
-  interests: ['Intelligence Artificielle', 'Développement Web', 'Algorithmes', 'Robotique'],
-  preferredSubjects: ['Mathématiques', 'Informatique', 'Physique'],
-  careerGoals: 'Devenir ingénieur en intelligence artificielle ou data scientist dans une multinationale.',
-  targetInstitution: 'IIT',
-  targetProgramId: 'iit-ing-info',
-  completenessPercentage: 85,
-};
+interface ApiCandidateProfile {
+  user_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+  academic_profile: {
+    current_level: string | null;
+    current_institution_name: string | null;
+    grade_average: string | null;
+    grade_scale: string | null;
+  } | null;
+  educations: Array<{
+    id: string;
+    institution_name: string;
+    qualification: string;
+    field_of_study: string | null;
+    start_year: number | null;
+    completion_year: number | null;
+  }>;
+}
 
 export const candidateService = {
   async getProfile(): Promise<CandidateProfile> {
-    try {
-      const res = await api.get<any>('/candidates/me');
-      if (res && res.id) return res;
-    } catch {
-      // Backend mock placeholder
+    const user = await authService.getCurrentUser();
+
+    if (!user || user.role !== "candidate") {
+      throw new Error("Utilisateur candidat non authentifié.");
     }
 
-    const saved = localStorage.getItem('smartcampus_profile');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
+    const raw = await api.get<ApiCandidateProfile>("/candidates/me");
+
+    if (raw.user_id !== user.id) {
+      throw new Error("Le profil reçu ne correspond pas au compte connecté.");
     }
 
-    localStorage.setItem('smartcampus_profile', JSON.stringify(DEFAULT_CANDIDATE_PROFILE));
-    return DEFAULT_CANDIDATE_PROFILE;
+    const average = raw.academic_profile?.grade_average;
+
+    return {
+      id: raw.user_id,
+      userId: raw.user_id,
+      firstName: raw.first_name || user.firstName || "",
+      lastName: raw.last_name || user.lastName || "",
+      email: user.email,
+      phone: raw.phone || "",
+      currentLevel: raw.academic_profile?.current_level || "",
+      higherEducationInstitution:
+        raw.academic_profile?.current_institution_name || "",
+      bacAverage:
+        average !== null && average !== undefined ? Number(average) : undefined,
+      interests: [],
+      preferredSubjects: [],
+      careerGoals: "",
+      completenessPercentage: calculateCompleteness({
+        firstName: raw.first_name || user.firstName || "",
+        lastName: raw.last_name || user.lastName || "",
+        phone: raw.phone || "",
+        currentLevel: raw.academic_profile?.current_level || "",
+        bacAverage:
+          average !== null && average !== undefined
+            ? Number(average)
+            : undefined,
+      }),
+    };
   },
 
-  async updateProfile(updates: Partial<CandidateProfile>): Promise<CandidateProfile> {
-    try {
-      await api.put('/candidates/me', updates);
-    } catch {
-      // Backend mock placeholder
-    }
+  async updateProfile(
+    updates: Partial<CandidateProfile>,
+  ): Promise<CandidateProfile> {
+    const body = {
+      first_name: updates.firstName,
+      last_name: updates.lastName,
+      phone: updates.phone,
+      current_level: updates.currentLevel,
+      current_institution_name: updates.higherEducationInstitution,
+    };
 
-    const current = await this.getProfile();
-    const updated = { ...current, ...updates };
+    const cleanBody = Object.fromEntries(
+      Object.entries(body).filter(([, value]) => value !== undefined),
+    );
 
-    // Recalcul de complétude
-    let filledCount = 0;
-    const fieldsToCheck = [updated.firstName, updated.lastName, updated.phone, updated.bacSection, updated.bacAverage, updated.careerGoals];
-    fieldsToCheck.forEach(f => { if (f) filledCount++; });
-    if (updated.interests && updated.interests.length > 0) filledCount++;
-    updated.completenessPercentage = Math.round((filledCount / 7) * 100);
+    await api.put("/candidates/me", cleanBody);
 
-    localStorage.setItem('smartcampus_profile', JSON.stringify(updated));
-    return updated;
+    // Recharger les données réellement enregistrées.
+    return this.getProfile();
   },
 
-  async getRecommendations(profile: CandidateProfile): Promise<OrientationRecommendation[]> {
-    // Calcul intelligent des recommandations basé sur le profil académique
-    const recommendations: OrientationRecommendation[] = [];
-
-    // Priorité 1: Génie Informatique IIT
-    const progInfo = OFFICIAL_PROGRAMS.find(p => p.id === 'iit-ing-info')!;
-    recommendations.push({
-      programId: progInfo.id,
-      program: progInfo,
-      compatibilityScore: 94,
-      reasons: [
-        "Excellente affinité avec votre Bac Mathématiques (Moyenne: 15.42/20).",
-        "Correspondance directe avec vos intérêts pour l'Intelligence Artificielle et le code.",
-        "Accréditation européenne EUR-ACE et réseau international d'échanges."
-      ],
-      prerequisitesMet: true,
-      academicStrengths: ['Moyenne en Mathématiques', 'Score de logique élevé', 'Projet orienté tech'],
-      careerMatch: 'Architecte IA, Lead Dev, Data Scientist',
-      suggestedAction: 'Démarrer la préinscription et passer le QCM technique personnalisé.'
-    });
-
-    // Priorité 2: Business Analytics & Big Data ISB
-    const progAnalytics = OFFICIAL_PROGRAMS.find(p => p.id === 'isb-mast-analytics')!;
-    recommendations.push({
-      programId: progAnalytics.id,
-      program: progAnalytics,
-      compatibilityScore: 82,
-      reasons: [
-        "Option hybride combinant analyse quantitative et stratégie managériale.",
-        "Fort débouché dans le conseil stratégique et la Fintech.",
-        "Partenariats solides avec les entreprises du secteur financier."
-      ],
-      prerequisitesMet: true,
-      academicStrengths: ['Esprit d’analyse', 'Compétences numériques'],
-      careerMatch: 'Business Intelligence Consultant, Chief Data Officer',
-      suggestedAction: 'Découvrir la plaquette des cours et échanger avec le responsable ISB.'
-    });
-
-    // Priorité 3: Prépa Intégrée IIT
-    const progPrepa = OFFICIAL_PROGRAMS.find(p => p.id === 'iit-prepa')!;
-    recommendations.push({
-      programId: progPrepa.id,
-      program: progPrepa,
-      compatibilityScore: 78,
-      reasons: [
-        "Passerelle directe vers les 4 spécialités ingénieur de l'IIT sans passer le concours national.",
-        "Encadrement personnalisé en petits groupes de travaux dirigés."
-      ],
-      prerequisitesMet: true,
-      academicStrengths: ['Bases scientifiques solides'],
-      careerMatch: 'Ingénieur Polyvalent',
-      suggestedAction: 'Consulter les modalités d’admission immédiate.'
-    });
-
-    return recommendations;
+  async getRecommendations(
+    _profile: CandidateProfile,
+  ): Promise<OrientationRecommendation[]> {
+    // Aucune recommandation fictive : le moteur de recommandation
+    // doit être connecté à un véritable service backend.
+    return [];
   },
 
   async listCandidatesForResponsible(): Promise<CandidateProfile[]> {
-    try {
-      const res = await api.get<any>('/candidates/');
-      if (Array.isArray(res)) return res;
-    } catch {
-      // Backend mock placeholder
-    }
+    const rows = await api.get<
+      Array<{
+        user_id: string;
+        first_name: string | null;
+        last_name: string | null;
+        phone: string | null;
+      }>
+    >("/candidates/");
 
-    // Données de démonstration réalistes pour les responsables académiques
-    return [
-      DEFAULT_CANDIDATE_PROFILE,
-      {
-        id: 'cand-sarra-2',
-        userId: 'usr-cand-2',
-        firstName: 'Sarra',
-        lastName: 'Khemakhem',
-        email: 'sarra.kh@yahoo.com',
-        phone: '+216 29 876 543',
-        governorate: 'Sfax',
-        currentLevel: 'Baccalauréat',
-        bacSection: 'Économie et Gestion',
-        bacYear: 2026,
-        bacAverage: 16.10,
-        interests: ['Finance', 'Fintech', 'Investissement', 'Audit'],
-        preferredSubjects: ['Économie', 'Gestion', 'Mathématiques'],
-        careerGoals: 'Travailler dans une banque d’affaires internationale ou un cabinet d’audit Big 4.',
-        targetInstitution: 'ISB',
-        targetProgramId: 'isb-lic-fintech',
-        completenessPercentage: 95,
-      },
-      {
-        id: 'cand-mohamed-3',
-        userId: 'usr-cand-3',
-        firstName: 'Mohamed',
-        lastName: 'Bouaziz',
-        email: 'm.bouaziz@gmail.com',
-        phone: '+216 55 432 109',
-        governorate: 'Tunis',
-        currentLevel: 'Licence Informatique (L3)',
-        higherEducationLevel: 'Bac+3',
-        higherEducationInstitution: 'ISIMS Sfax',
-        interests: ['DevOps', 'Cloud', 'Réseaux', 'Sécurité'],
-        preferredSubjects: ['Systèmes distribués', 'Bases de données'],
-        careerGoals: 'Intégrer le cycle ingénieur IIT en admission parallèle.',
-        targetInstitution: 'IIT',
-        targetProgramId: 'iit-ing-info',
-        completenessPercentage: 90,
-      }
-    ];
-  }
+    return rows.map((row) => ({
+      id: row.user_id,
+      userId: row.user_id,
+      firstName: row.first_name || "",
+      lastName: row.last_name || "",
+      email: "",
+      phone: row.phone || "",
+      currentLevel: "",
+      interests: [],
+      preferredSubjects: [],
+      careerGoals: "",
+      completenessPercentage: 0,
+    }));
+  },
 };
 
+function calculateCompleteness(profile: {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  currentLevel: string;
+  bacAverage?: number;
+}): number {
+  const fields = [
+    profile.firstName,
+    profile.lastName,
+    profile.phone,
+    profile.currentLevel,
+    profile.bacAverage,
+  ];
+
+  const filled = fields.filter(
+    (value) => value !== undefined && value !== null && value !== "",
+  ).length;
+
+  return Math.round((filled / fields.length) * 100);
+}
