@@ -10,7 +10,7 @@
 
 services:
   db:
-    image: pgvector/pgvector:pg16          # PostgreSQL 16 + pgvector (RAG plus tard)
+    image: pgvector/pgvector:pg16 # PostgreSQL 16 + pgvector (RAG plus tard)
     container_name: smartcampus-postgres
     restart: unless-stopped
     environment:
@@ -18,18 +18,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartcampus_dev_only}
       POSTGRES_DB: ${POSTGRES_DB:-smartcampus_db}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "15432:5432"
     volumes:
       - smartcampus_pgdata:/var/lib/postgresql/data
       - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartcampus} -d ${POSTGRES_DB:-smartcampus_db}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartcampus} -d ${POSTGRES_DB:-smartcampus_db}" ]
       interval: 5s
       timeout: 3s
       retries: 15
 
   backend:
-    profiles: ["full"]
+    profiles: [ "full" ]
     build:
       context: ./backend
     container_name: smartcampus-backend

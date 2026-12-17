@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   BookOpen,
   Download,
   Edit3,
   Eye,
+  FileSearch,
   FileText,
   Filter,
   Plus,
@@ -17,6 +18,7 @@ import {
 
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
+import { ApiError, errorMessage } from "../../services/api";
 
 import {
   Badge,
@@ -31,6 +33,7 @@ import {
   PageHeader,
   inputClass,
 } from "../../components/ui";
+import { DocumentTextExtractionModal } from "../../components/official-documents/DocumentTextExtractionModal";
 
 import {
   officialDocumentService,
@@ -47,6 +50,7 @@ import type {
   OfficialDocument,
   OfficialDocumentCategory,
   OfficialDocumentStatus,
+  OfficialDocumentTextExtraction,
   OfficialDocumentVersion,
 } from "../../types";
 
@@ -75,6 +79,86 @@ const STATUS_TONES: Record<
 };
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as OfficialDocumentCategory[];
+
+const PDF_MIME_TYPE = "application/pdf";
+const DOCX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PNG_MIME_TYPE = "image/png";
+const JPEG_MIME_TYPE = "image/jpeg";
+
+const ALLOWED_UPLOAD_MIME_TYPES = new Set([
+  PDF_MIME_TYPE,
+  DOCX_MIME_TYPE,
+  JPEG_MIME_TYPE,
+  PNG_MIME_TYPE,
+]);
+
+function isExtractableVersion(version: OfficialDocumentVersion): boolean {
+  const normalizedMime = (version.mime_type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+  if (ALLOWED_UPLOAD_MIME_TYPES.has(normalizedMime)) {
+    return true;
+  }
+
+  const lowerName = (version.original_filename || "").toLowerCase();
+  return (
+    lowerName.endsWith(".pdf") ||
+    lowerName.endsWith(".docx") ||
+    lowerName.endsWith(".png") ||
+    lowerName.endsWith(".jpg") ||
+    lowerName.endsWith(".jpeg")
+  );
+}
+
+function formatExtractionError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 401) {
+      return err.message || "Authentification requise. Veuillez vous reconnecter.";
+    }
+    if (err.status === 403) {
+      return (
+        err.message ||
+        "Vous n'êtes pas autorisé à extraire le texte de ce document."
+      );
+    }
+    if (err.status === 404) {
+      return (
+        err.message ||
+        "Document, version ou fichier physique introuvable."
+      );
+    }
+    if (err.status === 415) {
+      return (
+        err.message ||
+        "L'extraction est disponible uniquement pour les fichiers PDF, DOCX, PNG et JPEG."
+      );
+    }
+    if (err.status === 503) {
+      return (
+        err.message ||
+        "Le moteur OCR est temporairement indisponible sur le serveur."
+      );
+    }
+    if (err.status === 504) {
+      return (
+        err.message ||
+        "Le traitement OCR a expiré (délai maximal dépassé)."
+      );
+    }
+    if (err.status === 422) {
+      return (
+        err.message ||
+        "Impossible d'extraire le texte de ce document."
+      );
+    }
+    return err.message;
+  }
+
+  return errorMessage(err, "Impossible d'extraire le texte du document.");
+}
 
 const EMPTY_FORM = {
   title: "",
@@ -294,6 +378,18 @@ export const OfficialDocumentsPage: React.FC = () => {
   const [detailsDocument, setDetailsDocument] =
     useState<OfficialDocument | null>(null);
 
+  const [extractionTarget, setExtractionTarget] = useState<{
+    document: OfficialDocument;
+    version: OfficialDocumentVersion;
+  } | null>(null);
+  const [extractingVersionId, setExtractingVersionId] = useState<string | null>(
+    null,
+  );
+  const [extractionResult, setExtractionResult] =
+    useState<OfficialDocumentTextExtraction | null>(null);
+  const [extractionError, setExtractionError] = useState<string | null>(null);
+  const extractionRequestIdRef = useRef(0);
+
   const [confirmation, setConfirmation] = useState<{
     type: "publish" | "archive" | "delete";
     document: OfficialDocument;
@@ -301,6 +397,8 @@ export const OfficialDocumentsPage: React.FC = () => {
 
   const institutionCode = institutionCodeFromRole(role);
   const isAdmin = role === "admin";
+  const canExtractText =
+    role === "admin" || role === "academic_iit" || role === "academic_isb";
 
   const fixedInstitutionId = useMemo(() => {
     if (!institutionCode) return null;
@@ -451,12 +549,18 @@ export const OfficialDocumentsPage: React.FC = () => {
       return;
     }
 
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/png"];
+    const isDocxByName = selectedFile.name.toLowerCase().endsWith(".docx");
+    const hasMissingOrGenericMime =
+      !selectedFile.type || selectedFile.type === "application/octet-stream";
+    const effectiveMimeType =
+      hasMissingOrGenericMime && isDocxByName
+        ? DOCX_MIME_TYPE
+        : selectedFile.type;
 
-    if (!allowedTypes.includes(selectedFile.type)) {
+    if (!ALLOWED_UPLOAD_MIME_TYPES.has(effectiveMimeType)) {
       toast.error(
         "Format non autorisé",
-        "Sélectionnez un fichier PDF, JPEG ou PNG.",
+        "Sélectionnez un fichier PDF, DOCX, JPEG ou PNG.",
       );
       return;
     }
@@ -469,12 +573,17 @@ export const OfficialDocumentsPage: React.FC = () => {
       return;
     }
 
+    const fileToUpload =
+      hasMissingOrGenericMime && isDocxByName
+        ? new File([selectedFile], selectedFile.name, { type: DOCX_MIME_TYPE })
+        : selectedFile;
+
     setSaving(true);
 
     try {
       await officialDocumentService.uploadVersion(
         uploadDocument.id,
-        selectedFile,
+        fileToUpload,
       );
 
       toast.success("Version ajoutée", "Le fichier a été envoyé avec succès.");
@@ -544,6 +653,68 @@ export const OfficialDocumentsPage: React.FC = () => {
         "Téléchargement impossible",
         err instanceof Error ? err.message : "Une erreur est survenue.",
       );
+    }
+  };
+
+  const closeExtractionModal = () => {
+    extractionRequestIdRef.current += 1;
+    setExtractingVersionId(null);
+    setExtractionTarget(null);
+    setExtractionResult(null);
+    setExtractionError(null);
+  };
+
+  const extractVersionText = async (
+    document: OfficialDocument,
+    version: OfficialDocumentVersion,
+  ) => {
+    if (!canExtractText || extractingVersionId !== null) {
+      return;
+    }
+
+    const requestId = ++extractionRequestIdRef.current;
+
+    setExtractionTarget({ document, version });
+    setExtractionResult(null);
+    setExtractionError(null);
+    setExtractingVersionId(version.id);
+
+    try {
+      const result = await officialDocumentService.extractVersionText(
+        document.id,
+        version.id,
+      );
+
+      if (extractionRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      setExtractionResult(result);
+
+      if (result.status === "empty") {
+        toast.warning(
+          "Aucun texte détecté",
+          result.warnings[0] ||
+            "Le document ne contient pas de texte extractible.",
+        );
+      } else {
+        toast.success(
+          "Texte extrait",
+          `Extraction terminée pour ${result.filename}.`,
+        );
+      }
+    } catch (err) {
+      if (extractionRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      const message = formatExtractionError(err);
+      setExtractionError(message);
+      toast.error("Extraction impossible", message);
+    } finally {
+      if (extractionRequestIdRef.current === requestId) {
+        setExtractingVersionId(null);
+      }
     }
   };
 
@@ -875,11 +1046,11 @@ export const OfficialDocumentsPage: React.FC = () => {
           <Field
             label="Fichier"
             required
-            hint="Formats acceptés : PDF, JPEG, PNG. Taille maximale : 10 Mo."
+            hint="Formats acceptés : PDF, DOCX, JPEG, PNG. Taille maximale : 10 Mo."
           >
             <input
               type="file"
-              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
               className={inputClass}
               onChange={(event) =>
                 setSelectedFile(event.target.files?.[0] ?? null)
@@ -924,7 +1095,9 @@ export const OfficialDocumentsPage: React.FC = () => {
         open={!!detailsDocument}
         title="Détails du document"
         description={detailsDocument?.title}
-        onClose={() => setDetailsDocument(null)}
+        onClose={() => {
+          if (!extractionTarget) setDetailsDocument(null);
+        }}
         size="lg"
       >
         {detailsDocument && (
@@ -1000,16 +1173,36 @@ export const OfficialDocumentsPage: React.FC = () => {
                           </p>
                         </div>
 
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={Download}
-                          onClick={() =>
-                            void downloadVersion(detailsDocument, version)
-                          }
-                        >
-                          Télécharger
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canExtractText && isExtractableVersion(version) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={FileSearch}
+                              loading={extractingVersionId === version.id}
+                              disabled={extractingVersionId !== null}
+                              onClick={() =>
+                                void extractVersionText(
+                                  detailsDocument,
+                                  version,
+                                )
+                              }
+                            >
+                              Extraire le texte
+                            </Button>
+                          )}
+
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={Download}
+                            onClick={() =>
+                              void downloadVersion(detailsDocument, version)
+                            }
+                          >
+                            Télécharger
+                          </Button>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -1018,6 +1211,28 @@ export const OfficialDocumentsPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <DocumentTextExtractionModal
+        open={!!extractionTarget}
+        documentTitle={extractionTarget?.document.title}
+        version={extractionTarget?.version ?? null}
+        loading={
+          !!extractionTarget &&
+          extractingVersionId === extractionTarget.version.id
+        }
+        error={extractionError}
+        result={extractionResult}
+        onClose={closeExtractionModal}
+        onRetry={
+          extractionTarget
+            ? () =>
+                void extractVersionText(
+                  extractionTarget.document,
+                  extractionTarget.version,
+                )
+            : undefined
+        }
+      />
 
       <ConfirmDialog
         open={!!confirmation}

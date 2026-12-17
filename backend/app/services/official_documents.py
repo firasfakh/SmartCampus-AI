@@ -26,6 +26,7 @@ from app.models.responsible_assignments import ResponsibleAssignment
 
 ALLOWED_OFFICIAL_MIME_TYPES = {
     "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "image/jpeg",
     "image/png",
 }
@@ -307,12 +308,12 @@ async def upload_document_version(
             detail="Impossible d'ajouter une version à un document archivé.",
         )
 
-    mime_type = (file.content_type or "").lower()
+    mime_type = (file.content_type or "").split(";")[0].strip().lower()
 
     if mime_type not in ALLOWED_OFFICIAL_MIME_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Seuls les fichiers PDF, JPEG et PNG sont autorisés.",
+            detail="Seuls les fichiers PDF, DOCX, JPEG et PNG sont autorisés.",
         )
 
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024

@@ -1,6 +1,7 @@
 
 """API endpoints for official institutional documents."""
 
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import (
@@ -13,6 +14,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,11 +33,22 @@ from app.schemas.official_documents import (
     OfficialDocumentUpdate,
     OfficialDocumentResponse,
     OfficialDocumentPublicResponse,
+    OfficialDocumentTextExtractionResponse,
     OfficialDocumentVersionResponse,
     OfficialDocumentCategory,
 )
 
 from app.services import official_documents as service
+
+from app.services.document_extraction import (
+    MIME_ALLOWED_EXTENSIONS,
+    SUPPORTED_EXTENSIONS,
+    SUPPORTED_EXTRACTION_MIME_TYPES,
+    DocumentExtractionError,
+    DocumentOcrTimeoutError,
+    DocumentOcrUnavailableError,
+    extract_document_text,
+)
 
 
 router = APIRouter()
@@ -341,6 +354,109 @@ async def download_managed_version(
         media_type=version.mime_type,
         filename=version.original_filename,
     )
+
+@router.post(
+    "/{document_id}/versions/{version_id}/extract",
+    response_model=OfficialDocumentTextExtractionResponse,
+    summary="Extraire le texte d'une version de document",
+)
+async def extract_official_document_text(
+    document_id: UUID,
+    version_id: UUID,
+    languages: str | None = Query(
+        default=None,
+        description="Langues OCR optionnelles (ex. fra, eng, ara ou fra+eng).",
+    ),
+    db: AsyncSession = Depends(get_db_session),
+    payload: dict = Depends(get_current_user_payload),
+):
+    """Extract text from a stored PDF, DOCX, PNG, or JPEG version."""
+
+    # Verify that the user can manage this document.
+    await service.get_managed_document(
+        db,
+        document_id,
+        payload,
+    )
+
+    # Retrieve the requested version.
+    version = await db.scalar(
+        select(OfficialDocumentVersion).where(
+            OfficialDocumentVersion.id == version_id,
+            OfficialDocumentVersion.document_id == document_id,
+        )
+    )
+
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Version introuvable.",
+        )
+
+    mime_type = (version.mime_type or "").split(";")[0].strip().lower()
+
+    if mime_type not in SUPPORTED_EXTRACTION_MIME_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="L'extraction est disponible uniquement pour les fichiers PDF, DOCX, PNG et JPEG.",
+        )
+
+    filename_ext = Path(version.original_filename or "").suffix.lower()
+    if filename_ext and (
+        filename_ext not in SUPPORTED_EXTENSIONS
+        or filename_ext not in MIME_ALLOWED_EXTENSIONS[mime_type]
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="L'extension du fichier ne correspond pas à un document PDF, DOCX, PNG ou JPEG valide.",
+        )
+
+    # Get the original stored file.
+    file_path = service.get_version_file_path(version)
+
+    try:
+        result = await run_in_threadpool(
+            extract_document_text,
+            file_path,
+            mime_type=mime_type,
+            filename=version.original_filename,
+            languages=languages,
+        )
+
+    except DocumentOcrUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    except DocumentOcrTimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=str(exc),
+        ) from exc
+
+    except DocumentExtractionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return OfficialDocumentTextExtractionResponse(
+        document_id=document_id,
+        version_id=version_id,
+        filename=version.original_filename,
+        status=result["status"],
+        text=result["text"],
+        page_count=result["page_count"],
+        warnings=result["warnings"],
+        extraction_method=result["extraction_method"],
+        ocr_used=result["ocr_used"],
+        ocr_pages=result["ocr_pages"],
+        ocr_attempted_pages=result["ocr_attempted_pages"],
+        ocr_confidence=result["ocr_confidence"],
+        pages=result["pages"],
+    )
+
 
 
 # =========================================================

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -173,3 +173,55 @@ class OfficialDocumentPublicResponse(_Output):
     versions: list[OfficialDocumentVersionResponse] = Field(
         default_factory=list
     )
+
+
+# ============================================================
+# TEXT EXTRACTION RESPONSE (SA-44)
+# ============================================================
+
+class OfficialDocumentExtractedPage(_Output):
+    """Per-page extraction detail preserving page order and provenance."""
+
+    page: int
+
+    source: Literal["native", "ocr", "empty"]
+
+    ocr_attempted: bool = False
+
+    text: str
+
+    ocr_confidence: float | None = None
+
+    word_count: int | None = None
+
+    warnings: list[str] = Field(default_factory=list)
+
+
+class OfficialDocumentTextExtractionResponse(_Output):
+    """Extracted text and diagnostic metadata for one document version."""
+
+    document_id: UUID
+
+    version_id: UUID
+
+    filename: str
+
+    status: Literal["success", "empty", "partial"]
+
+    text: str
+
+    page_count: int | None = None
+
+    warnings: list[str] = Field(default_factory=list)
+
+    extraction_method: Literal["native", "ocr", "hybrid"] = "native"
+
+    ocr_used: bool = False
+
+    ocr_pages: list[int] = Field(default_factory=list)
+
+    ocr_attempted_pages: list[int] = Field(default_factory=list)
+
+    ocr_confidence: float | None = None
+
+    pages: list[OfficialDocumentExtractedPage] = Field(default_factory=list)

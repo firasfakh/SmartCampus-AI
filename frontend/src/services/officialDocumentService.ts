@@ -1,4 +1,17 @@
 import { api } from "./api";
+import type {
+  OfficialDocumentExtractedPage,
+  OfficialDocumentExtractionMethod,
+  OfficialDocumentExtractionStatus,
+  OfficialDocumentTextExtraction,
+} from "../types";
+
+export type {
+  OfficialDocumentExtractedPage,
+  OfficialDocumentExtractionMethod,
+  OfficialDocumentExtractionStatus,
+  OfficialDocumentTextExtraction,
+};
 
 // Les valeurs doivent correspondre exactement aux enums du backend.
 export type OfficialDocumentCategory =
@@ -146,4 +159,18 @@ export const officialDocumentService = {
 
   downloadPublicVersion: (documentId: string, versionId: string) =>
     api.download(`${BASE}/public/${documentId}/versions/${versionId}/download`),
+
+  /** Extraction du texte d'une version PDF, DOCX, PNG ou JPEG (SA-44 Lot 2). */
+  extractVersionText: (
+    documentId: string,
+    versionId: string,
+    languages?: string,
+  ) => {
+    const query = languages
+      ? `?languages=${encodeURIComponent(languages)}`
+      : "";
+    return api.post<OfficialDocumentTextExtraction>(
+      `${BASE}/${documentId}/versions/${versionId}/extract${query}`,
+    );
+  },
 };

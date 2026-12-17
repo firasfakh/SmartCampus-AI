@@ -353,3 +353,37 @@ export interface OfficialDocument {
   updated_at: string;
   versions: OfficialDocumentVersion[];
 }
+
+// ============================================================
+// EXTRACTION DE TEXTE — SA-44
+// ============================================================
+
+export type OfficialDocumentExtractionStatus = "success" | "empty" | "partial";
+
+export type OfficialDocumentExtractionMethod = "native" | "ocr" | "hybrid";
+
+export interface OfficialDocumentExtractedPage {
+  page: number;
+  source: "native" | "ocr" | "empty";
+  ocr_attempted?: boolean;
+  text: string;
+  ocr_confidence: number | null;
+  word_count: number | null;
+  warnings: string[];
+}
+
+export interface OfficialDocumentTextExtraction {
+  document_id: string;
+  version_id: string;
+  filename: string;
+  status: OfficialDocumentExtractionStatus;
+  text: string;
+  page_count: number | null;
+  warnings: string[];
+  extraction_method?: OfficialDocumentExtractionMethod;
+  ocr_used?: boolean;
+  ocr_pages?: number[];
+  ocr_attempted_pages?: number[];
+  ocr_confidence?: number | null;
+  pages?: OfficialDocumentExtractedPage[];
+}
