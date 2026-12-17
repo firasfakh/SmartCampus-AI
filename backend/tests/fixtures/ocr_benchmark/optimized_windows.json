@@ -1,0 +1,213 @@
+{
+  "label": "phase2-windows",
+  "cases_total": 14,
+  "cases_evaluated": 14,
+  "cases_skipped": 0,
+  "ocr_failures": 0,
+  "avg_cer": 0.0006,
+  "avg_wer": 0.0019,
+  "avg_cer_non_blank": 0.0006,
+  "avg_wer_non_blank": 0.002,
+  "avg_confidence": 94.36,
+  "total_duration_ms": 25347,
+  "total_recognized_words": 429,
+  "per_case": [
+    {
+      "id": "01_clean_french",
+      "category": "Clean French document",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.53,
+      "recognized_words": 51,
+      "duration_ms": 1221,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "02_low_res_french",
+      "category": "Low-resolution French scan",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 92.22,
+      "recognized_words": 32,
+      "duration_ms": 673,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "03_noisy_french",
+      "category": "Noisy scanned document",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0078,
+      "wer": 0.0263,
+      "mean_confidence": 93.56,
+      "recognized_words": 39,
+      "duration_ms": 876,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "04_rotated_french",
+      "category": "Rotated document",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.61,
+      "recognized_words": 41,
+      "duration_ms": 932,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "05_uneven_lighting",
+      "category": "Document with uneven lighting",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.58,
+      "recognized_words": 38,
+      "duration_ms": 956,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "06_small_font_french",
+      "category": "Document with small fonts",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.31,
+      "recognized_words": 39,
+      "duration_ms": 791,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "07_table_french",
+      "category": "Document containing tables",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 92.36,
+      "recognized_words": 28,
+      "duration_ms": 640,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "08_admin_codes",
+      "category": "Document containing administrative codes",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 92.93,
+      "recognized_words": 29,
+      "duration_ms": 1013,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "09_english_admission",
+      "category": "English document",
+      "languages": [
+        "eng"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.92,
+      "recognized_words": 24,
+      "duration_ms": 794,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "10_arabic_registration",
+      "category": "Arabic document",
+      "languages": [
+        "ara"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 92.2,
+      "recognized_words": 20,
+      "duration_ms": 857,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "11_mixed_fr_en",
+      "category": "Mixed French and English document",
+      "languages": [
+        "fra",
+        "eng"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.44,
+      "recognized_words": 25,
+      "duration_ms": 752,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "12_multipage_scanned_pdf",
+      "category": "Multipage scanned PDF",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 95.78,
+      "recognized_words": 35,
+      "duration_ms": 9788,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "13_mixed_native_scanned_pdf",
+      "category": "Mixed native/scanned PDF",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": 94.27,
+      "recognized_words": 28,
+      "duration_ms": 3003,
+      "status": "success",
+      "error": null
+    },
+    {
+      "id": "14_blank_page_pdf",
+      "category": "Blank pages",
+      "languages": [
+        "fra"
+      ],
+      "cer": 0.0,
+      "wer": 0.0,
+      "mean_confidence": null,
+      "recognized_words": 0,
+      "duration_ms": 3051,
+      "status": "empty",
+      "error": null
+    }
+  ]
+}
