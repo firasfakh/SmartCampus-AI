@@ -1,0 +1,129 @@
+[
+  {
+    "id": "01_clean_french",
+    "category": "Clean French document",
+    "file": "01_clean_french.png",
+    "gt": "01_clean_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "02_low_res_french",
+    "category": "Low-resolution French scan",
+    "file": "02_low_res_french.jpg",
+    "gt": "02_low_res_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "03_noisy_french",
+    "category": "Noisy scanned document",
+    "file": "03_noisy_french.png",
+    "gt": "03_noisy_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "04_rotated_french",
+    "category": "Rotated document",
+    "file": "04_rotated_french.jpg",
+    "gt": "04_rotated_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "05_uneven_lighting",
+    "category": "Document with uneven lighting",
+    "file": "05_uneven_lighting.jpg",
+    "gt": "05_uneven_lighting.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "06_small_font_french",
+    "category": "Document with small fonts",
+    "file": "06_small_font_french.png",
+    "gt": "06_small_font_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "07_table_french",
+    "category": "Document containing tables",
+    "file": "07_table_french.png",
+    "gt": "07_table_french.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "08_admin_codes",
+    "category": "Document containing administrative codes",
+    "file": "08_admin_codes.png",
+    "gt": "08_admin_codes.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "09_english_admission",
+    "category": "English document",
+    "file": "09_english_admission.png",
+    "gt": "09_english_admission.gt.txt",
+    "languages": [
+      "eng"
+    ]
+  },
+  {
+    "id": "10_arabic_registration",
+    "category": "Arabic document",
+    "file": "10_arabic_registration.png",
+    "gt": "10_arabic_registration.gt.txt",
+    "languages": [
+      "ara"
+    ]
+  },
+  {
+    "id": "11_mixed_fr_en",
+    "category": "Mixed French and English document",
+    "file": "11_mixed_fr_en.png",
+    "gt": "11_mixed_fr_en.gt.txt",
+    "languages": [
+      "fra",
+      "eng"
+    ]
+  },
+  {
+    "id": "12_multipage_scanned_pdf",
+    "category": "Multipage scanned PDF",
+    "file": "12_multipage_scanned_pdf.pdf",
+    "gt": "12_multipage_scanned_pdf.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "13_mixed_native_scanned_pdf",
+    "category": "Mixed native/scanned PDF",
+    "file": "13_mixed_native_scanned_pdf.pdf",
+    "gt": "13_mixed_native_scanned_pdf.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  },
+  {
+    "id": "14_blank_page_pdf",
+    "category": "Blank pages",
+    "file": "14_blank_page_pdf.pdf",
+    "gt": "14_blank_page_pdf.gt.txt",
+    "languages": [
+      "fra"
+    ]
+  }
+]

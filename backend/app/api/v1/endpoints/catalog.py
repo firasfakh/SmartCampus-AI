@@ -4,6 +4,11 @@ SmartCampus AI — Catalogue académique et tarifs (SA-19 / SA-20 / SA-21).
 Lecture publique : formations, détail (conditions d'admission, frais publiés,
 débouchés), établissements, frais publiés.
 Écriture : responsable académique (limité à SON établissement) ou administrateur.
+
+SA-21 : un tarif n'est visible publiquement (routes publiques et assistant IA)
+que s'il est `published` ET dans sa période de validité (`visible_fee_clause`).
+La gestion complète (spécialités, programmes pédagogiques, semestres, modules,
+matières, conditions d'admission, tarifs) est dans `catalog_management.py`.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -17,6 +22,7 @@ from app.core.security import RoleChecker, UserRole
 from app.database.connection import get_db_session
 from app.models.catalog import AcademicInstitution, AcademicProgram, ProgramFee
 from app.models.responsible_assignments import ResponsibleAssignment
+from app.services.catalog_rules import is_fee_visible, visible_fee_clause
 
 router = APIRouter()
 catalog_editor = Depends(RoleChecker([UserRole.RESPONSABLE, UserRole.ADMIN]))
@@ -55,6 +61,13 @@ def _fee_dict(f: ProgramFee) -> dict:
         "academic_year": f.fee_academic_year,
         "status": f.fee_status,
         "notes": f.fee_notes,
+        # SA-21 : période de validité et modalités de paiement.
+        "valid_from": f.valid_from.isoformat() if f.valid_from else None,
+        "valid_until": f.valid_until.isoformat() if f.valid_until else None,
+        "payment_terms": f.payment_terms,
+        "installments_count": f.installments_count,
+        "payment_schedule": f.payment_schedule,
+        "is_currently_valid": is_fee_visible(f),
     }
 
 
@@ -76,7 +89,23 @@ def _program_dict(p: AcademicProgram) -> dict:
 
 
 def _is_published(fee: ProgramFee) -> bool:
-    return (fee.fee_status or "").lower() == "published"
+    """Publié ET dans sa période de validité (SA-21)."""
+    return is_fee_visible(fee)
+
+
+async def _editor_institution_id(db: AsyncSession, payload: dict) -> int | None:
+    """None pour un administrateur (tous les établissements), sinon l'établissement du responsable."""
+    if payload["role"] == UserRole.ADMIN.value:
+        return None
+    institution_id = await db.scalar(
+        select(ResponsibleAssignment.institution_id).where(
+            ResponsibleAssignment.user_id == payload["user"].id,
+            ResponsibleAssignment.ended_at.is_(None),
+        )
+    )
+    if institution_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Aucun établissement n'est rattaché à votre compte.")
+    return institution_id
 
 
 async def _assert_can_edit(db: AsyncSession, payload: dict, institution_id: int) -> None:
@@ -125,7 +154,10 @@ async def list_programs(
     stmt = (
         select(AcademicProgram)
         .join(AcademicInstitution, AcademicProgram.institution_id == AcademicInstitution.id)
-        .options(selectinload(AcademicProgram.institution), selectinload(AcademicProgram.fees))
+        .options(
+            selectinload(AcademicProgram.institution),
+            selectinload(AcademicProgram.fees.and_(visible_fee_clause())),
+        )
     )
     if institution:
         stmt = stmt.where(AcademicInstitution.institution_code == institution.strip().upper())
@@ -154,8 +186,9 @@ async def get_program(program_id: int, db: AsyncSession = Depends(get_db_session
         .options(
             selectinload(AcademicProgram.institution),
             selectinload(AcademicProgram.admission_requirements),
-            selectinload(AcademicProgram.fees),
+            selectinload(AcademicProgram.fees.and_(visible_fee_clause())),
             selectinload(AcademicProgram.careers),
+            selectinload(AcademicProgram.specializations),
         )
     )
     if program is None:
@@ -163,6 +196,7 @@ async def get_program(program_id: int, db: AsyncSession = Depends(get_db_session
     return {
         **_program_dict(program),
         "admission_requirements": [{
+            "id": r.id,
             "required_diploma": r.required_diploma,
             "admission_process": r.admission_process,
             "required_documents": r.required_documents,
@@ -172,16 +206,22 @@ async def get_program(program_id: int, db: AsyncSession = Depends(get_db_session
         "careers": [{
             "id": c.id, "job_title": c.career_job_title, "industry": c.career_industry,
         } for c in program.careers],
+        "specializations": [{
+            "id": s.id, "name": s.specialization_name, "description": s.specialization_description,
+        } for s in sorted(program.specializations, key=lambda s: s.specialization_name)],
     }
 
 
-@router.get("/fees", summary="Frais publiés")
+@router.get("/fees", summary="Frais publiés et en cours de validité")
 async def list_fees(
     program_id: int | None = None,
     institution: str | None = Query(default=None, description="IIT ou ISB"),
+    academic_year: str | None = Query(default=None, max_length=20),
     db: AsyncSession = Depends(get_db_session),
 ):
-    stmt = select(ProgramFee).where(func.lower(ProgramFee.fee_status) == "published")
+    stmt = select(ProgramFee).where(visible_fee_clause())
+    if academic_year:
+        stmt = stmt.where(ProgramFee.fee_academic_year == academic_year.strip())
     if program_id is not None:
         stmt = stmt.where(ProgramFee.program_id == program_id)
     if institution:

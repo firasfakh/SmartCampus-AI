@@ -1,0 +1,4 @@
+Filière Durée Droits annuels Code
+Génie Informatique 3 ans 4800 DT ING-INFO
+Génie Industriel 3 ans 4500 DT ING-IND
+Data Science et IA 2 ans 5200 DT MAS-DSIA

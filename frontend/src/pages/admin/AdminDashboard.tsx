@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { fetchHealth, HealthStatus } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { UserManagementPanel } from '../../components/admin/UserManagementPanel';
@@ -35,7 +36,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   const { user } = useAuth();
   const { success, info } = useToast();
   
-  const [activeTab, setActiveTab] = useState<'rag' | 'users' | 'system'>('rag');
+  const [activeTab, setActiveTab] = useState<'rag' | 'users' | 'system'>('users');
+  const [health, setHealth] = useState<HealthStatus | null | 'error'>(null);
+
+  // Supervision : état RÉEL du backend et de PostgreSQL (et non des statuts codés en dur).
+  useEffect(() => {
+    if (activeTab !== 'system') return;
+    setHealth(null);
+    fetchHealth().then(setHealth).catch(() => setHealth('error'));
+  }, [activeTab]);
   
   const [ragDocs, setRagDocs] = useState<RAGDocument[]>([
     {
@@ -121,10 +130,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
         </div>
 
         {/* Admin Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('rag')}
-            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 ${
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 shrink-0 ${
               activeTab === 'rag' ? 'bg-navy-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
@@ -134,7 +143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
           <button
             onClick={() => setActiveTab('users')}
-            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 ${
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 shrink-0 ${
               activeTab === 'users' ? 'bg-navy-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
@@ -144,7 +153,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
           <button
             onClick={() => setActiveTab('system')}
-            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 ${
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 shrink-0 ${
               activeTab === 'system' ? 'bg-navy-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
@@ -158,7 +167,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-sm font-bold text-navy-900">Index Vectoriel RAG (IIT & ISB)</h3>
+                <h3 className="text-sm font-bold text-navy-900 flex flex-wrap items-center gap-2">
+                  Index Vectoriel RAG (IIT & ISB)
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">Maquette — non connectée à l'API (sprint IA)</span>
+                </h3>
                 <p className="text-xs text-slate-500">
                   Documents académiques officiels analysés par l'IA pour générer des réponses certifiées avec citations de sources.
                 </p>
@@ -222,41 +234,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <span className="text-slate-400 font-semibold block">API Backend FastAPI</span>
-                <span className="text-sm font-extrabold text-navy-900 block">/api/v1 (Port 8000)</span>
-                <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Opérationnel
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <span className="text-slate-400 font-semibold block">Base PostgreSQL</span>
-                <span className="text-sm font-extrabold text-navy-900 block">smartcampus_db</span>
-                <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Connecté (asyncpg)
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <span className="text-slate-400 font-semibold block">Documentation Swagger</span>
-                <span className="text-sm font-extrabold text-navy-900 block">/docs</span>
-                <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Disponible
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <span className="text-slate-400 font-semibold block">Moteur Vocal Whisper</span>
-                <span className="text-sm font-extrabold text-navy-900 block">Speech-to-Text</span>
-                <span className="text-[10px] font-bold text-teal-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Actif (Derja/FR)
-                </span>
-              </div>
+              {[
+                {
+                  name: 'API Backend FastAPI', value: '/api/v1',
+                  ok: health !== 'error' && health !== null,
+                  text: health === null ? 'Vérification…' : health === 'error' ? 'Injoignable' : `Opérationnelle (v${health.version})`,
+                },
+                {
+                  name: 'Base PostgreSQL', value: 'asyncpg',
+                  ok: health !== null && health !== 'error' && health.database === 'connected',
+                  text: health === null ? 'Vérification…' : health === 'error' ? 'Inconnu' : health.database === 'connected' ? 'Connectée' : 'Déconnectée',
+                },
+                { name: 'Documentation Swagger', value: '/docs', ok: health !== null && health !== 'error', text: 'Disponible avec l\'API' },
+                { name: 'Moteur vocal / LLM', value: 'Sprint IA', ok: false, text: 'Non intégré (assistant à règles provisoire)' },
+              ].map(card => (
+                <div key={card.name} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                  <span className="text-slate-400 font-semibold block">{card.name}</span>
+                  <span className="text-sm font-extrabold text-navy-900 block">{card.value}</span>
+                  <span className={`text-[10px] font-bold flex items-center gap-1 ${card.ok ? 'text-emerald-600' : health === null ? 'text-slate-400' : 'text-amber-600'}`}>
+                    {card.ok ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                    {card.text}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}

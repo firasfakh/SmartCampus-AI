@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.catalog import AcademicProgram
+from app.services.catalog_rules import is_fee_visible, visible_fee_clause
 from app.services.memory import contains_word, extract_profile_hints, normalize
 
 GENERATOR_NAME = "regles-catalogue-v1"
@@ -169,7 +170,8 @@ def _fmt_amount(value) -> str:
 
 
 def _fees_lines(program: AcademicProgram) -> list[str]:
-    published = [f for f in program.fees if (f.fee_status or "").lower() == "published"]
+    # SA-21 : uniquement les tarifs officiels (publiés) et en cours de validité.
+    published = [f for f in program.fees if is_fee_visible(f)]
     if not published:
         return [f"• {program.program_name} : tarif non publié pour le moment."]
     lines = []
@@ -217,7 +219,7 @@ async def load_catalog(db: AsyncSession) -> list[AcademicProgram]:
         select(AcademicProgram)
         .options(
             selectinload(AcademicProgram.institution),
-            selectinload(AcademicProgram.fees),
+            selectinload(AcademicProgram.fees.and_(visible_fee_clause())),
             selectinload(AcademicProgram.admission_requirements),
             selectinload(AcademicProgram.careers),
         )

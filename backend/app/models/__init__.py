@@ -39,3 +39,9 @@ from app.models.appointments import Appointment
 from app.models.appointment_change_requests import AppointmentChangeRequest
 from app.models.interviews import Interview
 from app.models.audit_events import AuditEvent
+
+# SA-42: Official institutional documents
+from app.models.official_documents import (
+    OfficialDocument,
+    OfficialDocumentVersion,
+)

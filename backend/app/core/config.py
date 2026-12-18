@@ -7,7 +7,7 @@ depuis le fichier .env (les variables d'environnement du shell sont prioritaires
 """
 
 import logging
-from typing import Annotated, List, Literal
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -95,16 +95,65 @@ class Settings(BaseSettings):
         "http://localhost:8080",
     ]
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator(
+        "CORS_ORIGINS",
+        "OCR_REQUIRED_LANGUAGES",
+        "OCR_DEFAULT_LANGUAGES",
+        mode="before",
+    )
     @classmethod
-    def _split_origins(cls, value):
+    def _split_csv_list(cls, value):
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
     # --- Stockage des documents ---
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
+
+    # --- Moteur OCR (SA-44 Lot 1 & Optimisation Lot 2) ---
+    OCR_TESSERACT_CMD: Optional[str] = None
+    OCR_TESSDATA_DIR: Optional[str] = None
+    OCR_REQUIRED_LANGUAGES: Annotated[List[str], NoDecode] = ["fra", "eng", "ara"]
+    OCR_DEFAULT_LANGUAGES: Annotated[List[str], NoDecode] = ["fra", "eng"]
+    OCR_TIMEOUT_SECONDS: int = 30
+    OCR_MAX_IMAGE_BYTES: int = 10 * 1024 * 1024
+    OCR_MAX_IMAGE_PIXELS: int = 25_000_000
+    OCR_MAX_IMAGE_DIMENSION: int = 6000
+    OCR_MAX_CONCURRENT_JOBS: int = 2
+
+    # --- Optimisation Prétraitement, Tesseract & Sélection (SA-44) ---
+    OCR_OEM: int = 3
+    OCR_DEFAULT_PSM: int = 3
+    OCR_USER_DEFINED_DPI: Optional[int] = None
+    OCR_UPSCALE_ENABLED: bool = True
+    OCR_UPSCALE_MIN_DIMENSION: int = 650
+    OCR_TARGET_MIN_CHAR_HEIGHT: float = 17.0
+    OCR_TARGET_CHAR_HEIGHT: float = 25.0
+    OCR_DESKEW_ENABLED: bool = True
+    OCR_DESKEW_MIN_ANGLE_DEG: float = 0.5
+    OCR_DESKEW_MAX_ANGLE_DEG: float = 15.0
+    OCR_DENOISE_ENABLED: bool = True
+    OCR_DENOISE_STRENGTH: Literal["off", "light", "auto", "strong"] = "auto"
+    OCR_PREPROCESSING_STRATEGY: Literal[
+        "auto",
+        "grayscale",
+        "clahe",
+        "illumination",
+        "otsu",
+        "adaptive_gaussian",
+        "adaptive_mean",
+    ] = "auto"
+    OCR_MAX_ATTEMPTS: int = 4
+    OCR_FAST_PATH_CONFIDENCE: float = 88.0
+    OCR_FAST_PATH_MIN_WORDS: int = 6
+    OCR_POSTPROCESS_ENABLED: bool = True
+
+    # --- Extraction PDF hybride (SA-44 Lot 2) ---
+    OCR_PDF_RENDER_DPI: int = 300
+    OCR_PDF_MAX_PAGES: int = 30
+    OCR_PDF_MIN_NATIVE_CHARS: int = 30
+    OCR_PDF_MIN_NATIVE_WORDS: int = 5
 
     @property
     def uses_default_secret(self) -> bool:

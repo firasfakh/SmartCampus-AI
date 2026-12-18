@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { useCatalogPrograms } from '../../services/catalogService';
+import { formatTuition, useCatalogPrograms } from '../../services/catalogService';
+import { useAuth } from '../../context/AuthContext';
+import { OfficialProgramInfo } from '../../components/catalog/OfficialProgramInfo';
 import { Program, Institution } from '../../types';
 import { 
   Search, 
@@ -22,6 +24,9 @@ interface ProgramsPageProps {
 
 export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
   const { programs, source } = useCatalogPrograms();
+  const { role, isAuthenticated } = useAuth();
+  // L'assistant et la préinscription sont réservés aux visiteurs et candidats (l'API refuse les comptes internes).
+  const canUseCandidateFeatures = !isAuthenticated || role === 'candidate';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedInstitution, setSelectedInstitution] = useState<'ALL' | Institution>('ALL');
   const [selectedLevel, setSelectedLevel] = useState<string>('ALL');
@@ -205,7 +210,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-slate-400">Frais d'études :</span>
-                      <span className="font-semibold text-navy-900">{program.tuitionPerYearTND} TND / an</span>
+                      <span className={`font-semibold ${program.tuitionPerYearTND === null ? 'text-slate-400 italic' : 'text-navy-900'}`}>{formatTuition(program)}</span>
                     </div>
                   </div>
                 </div>
@@ -217,6 +222,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                   >
                     Fiche Complète
                   </button>
+                  {canUseCandidateFeatures && (
                   <button
                     onClick={() => onNavigate('chat')}
                     className="py-2 px-3 text-xs font-semibold rounded-lg bg-navy-900 text-white hover:bg-navy-800 transition flex items-center gap-1"
@@ -225,6 +231,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                     <Sparkles className="w-3.5 h-3.5 text-teal-400" />
                     <span>Orienter</span>
                   </button>
+                  )}
                 </div>
               </div>
             );
@@ -262,7 +269,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
               </div>
 
               <div>
-                <h4 className="font-bold text-navy-900 uppercase text-[11px] mb-2">Conditions d'admission & Prérequis</h4>
+                <h4 className="font-bold text-navy-900 uppercase text-[11px] mb-2">Profil conseillé</h4>
                 <ul className="space-y-1.5 list-disc pl-4 text-slate-600">
                   {activeModalProgram.prerequisites.map((prereq, i) => (
                     <li key={i}>{prereq}</li>
@@ -293,12 +300,16 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <OfficialProgramInfo apiId={activeModalProgram.apiId} />
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-[11px] text-slate-500 block">Frais annuels de scolarité</span>
-                  <span className="text-base font-extrabold text-navy-900">{activeModalProgram.tuitionPerYearTND} TND</span>
-                  <span className="text-[10px] text-slate-400 block">Facilités en 4 tranches disponibles</span>
+                  <span className={`text-base font-extrabold ${activeModalProgram.tuitionPerYearTND === null ? 'text-slate-400' : 'text-navy-900'}`}>
+                    {formatTuition(activeModalProgram, '')}
+                  </span>
                 </div>
+                {canUseCandidateFeatures && (
                 <button
                   onClick={() => {
                     setActiveModalProgram(null);
@@ -308,6 +319,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                 >
                   Postuler à ce Programme
                 </button>
+                )}
               </div>
             </div>
           </div>
@@ -344,7 +356,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                       {prog.institution} &bull; {prog.level}
                     </span>
                     <h4 className="font-bold text-navy-900 text-sm mt-1">{prog.name}</h4>
-                    <p className="text-xs font-bold text-sky-700 mt-1">{prog.tuitionPerYearTND} TND / an</p>
+                    <p className="text-xs font-bold text-sky-700 mt-1">{formatTuition(prog)}</p>
                   </div>
 
                   <div>
@@ -370,6 +382,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                     </ul>
                   </div>
 
+                  {canUseCandidateFeatures && (
                   <button
                     onClick={() => {
                       setIsComparingModalOpen(false);
@@ -379,6 +392,7 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({ onNavigate }) => {
                   >
                     Orienter avec l'IA
                   </button>
+                  )}
                 </div>
               ))}
             </div>
